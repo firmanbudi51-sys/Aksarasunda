@@ -1,0 +1,6 @@
+{
+  "name": "Rakit Aksara: Kosa Kata Sunda",
+  "description": "Game puzzle perakitan suku kata Aksara Sunda berbasis soket magnetis (Swara, Ngalagena, dan Rarangkén) dengan penilaian ortografi 3 sumbu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

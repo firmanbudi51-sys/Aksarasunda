@@ -1,0 +1,220 @@
+import React, { useState } from 'react';
+import { Volume2, VolumeX, Play, BookOpen } from 'lucide-react';
+import { TIER_METADATA, CURRICULUM_PUZZLES } from '../data/curriculum';
+import { GameMode, PersistedProgress } from '../utils/storage';
+
+interface TitleScreenProps {
+  progress: PersistedProgress;
+  selectedTier: number;
+  selectedMode: GameMode;
+  onSelectTier: (tier: number) => void;
+  onSelectMode: (mode: GameMode) => void;
+  onToggleMute: () => void;
+  onStartGame: () => void;
+  onOpenGuide: () => void;
+}
+
+export const TitleScreen: React.FC<TitleScreenProps> = ({
+  progress,
+  selectedTier,
+  selectedMode,
+  onSelectTier,
+  onSelectMode,
+  onToggleMute,
+  onStartGame,
+  onOpenGuide,
+}) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#121618] text-[#F4F1EA] flex flex-col justify-between">
+      {/* Key-Art Atmospheric Backdrop */}
+      <div className="pointer-events-none absolute inset-0">
+        {!imgFailed ? (
+          <img
+            src="/src/assets/images/title_lontar_desk_1797564966359.jpg"
+            alt="Meja kerja naskah lontar Sunda dengan stilus bambu dan kain batik"
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="h-full w-full object-cover object-right opacity-85"
+          />
+        ) : (
+          <div className="h-full w-full bg-gradient-to-br from-[#121618] via-[#1B2326] to-[#2B2014]" />
+        )}
+        {/* Measured scrim keeping >= 40% calm dark space on left for crisp contrast */}
+        <div className="absolute inset-0 bg-gradient-to-r from-[#121618] via-[#121618]/92 to-[#121618]/35" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#121618] via-transparent to-[#121618]/70" />
+      </div>
+
+      {/* Top Utility Row */}
+      <header className="relative z-10 flex items-center justify-between px-6 py-5 lg:px-12">
+        <div className="flex items-center gap-3">
+          <span className="font-sunda text-xl text-[#E59A2B]" aria-hidden="true">
+            ᮛᮊᮤᮒ᮪
+          </span>
+          <span className="text-sm font-medium tracking-wide text-[#B8B2A6]">
+            Naskah &amp; Ortografi Sunda Baku
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="flex min-h-[42px] items-center gap-2 rounded-lg border border-white/15 bg-[#1B2225]/80 px-4 py-2 text-sm font-medium text-[#F4F1EA] transition-colors hover:border-[#E59A2B]/60 hover:bg-[#232C30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E59A2B] whitespace-nowrap shrink-0"
+          >
+            <BookOpen className="h-4 w-4 text-[#E59A2B]" />
+            <span>Panduan Soket</span>
+          </button>
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={progress.muted ? 'Aktifkan suara' : 'Bisukan suara'}
+            className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-white/15 bg-[#1B2225]/80 text-[#F4F1EA] transition-colors hover:border-[#E59A2B]/60 hover:bg-[#232C30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E59A2B]"
+          >
+            {progress.muted ? <VolumeX className="h-4 w-4 text-[#B8B2A6]" /> : <Volume2 className="h-4 w-4 text-[#E59A2B]" />}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content Split */}
+      <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 py-6 lg:px-12">
+        <div className="max-w-2xl space-y-7">
+          {/* Bespoke SVG Title Lockup */}
+          <div className="space-y-3">
+            <svg
+              viewBox="0 0 540 96"
+              className="w-full max-w-[500px] h-auto"
+              role="img"
+              aria-label="Rakit Aksara: Kosa Kata Sunda"
+            >
+              <g fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="2" y="10" width="4" height="72" rx="2" fill="#E59A2B" />
+                <text
+                  x="22"
+                  y="56"
+                  fill="#F4F1EA"
+                  fontFamily="Fraunces, Georgia, serif"
+                  fontWeight="700"
+                  fontSize="46"
+                  letterSpacing="-0.5"
+                >
+                  Rakit Aksara
+                </text>
+                <text
+                  x="24"
+                  y="84"
+                  fill="#D6CFC2"
+                  fontFamily="Plus Jakarta Sans, sans-serif"
+                  fontWeight="500"
+                  fontSize="16"
+                  letterSpacing="0.4"
+                >
+                  Puzzle Suku Kata Kosa Kata Sunda · Swara, Ngalagena &amp; Rarangkén
+                </text>
+              </g>
+            </svg>
+            <p className="max-w-xl text-base leading-relaxed text-[#CEC8BC]">
+              Rakit kosa kata Sunda per suku kata ke dalam 4 soket magnetis: soket utama untuk{' '}
+              <span className="font-semibold text-[#F4F1EA]">Swara</span> atau{' '}
+              <span className="font-semibold text-[#F4F1EA]">Ngalagena</span>, serta soket{' '}
+              <span className="text-[#E59A2B]">Atas (Luhur)</span>,{' '}
+              <span className="text-[#E59A2B]">Bawah (Handap)</span>, dan{' '}
+              <span className="text-[#E59A2B]">Samping (Gigir)</span> untuk rarangkén.
+            </p>
+          </div>
+
+          {/* Mode Selection */}
+          <div className="space-y-2.5">
+            <div className="text-xs font-medium text-[#A8A296]">Pilih Mode Perakitan</div>
+            <div className="inline-flex rounded-xl border border-white/12 bg-[#1A2124] p-1">
+              <button
+                type="button"
+                onClick={() => onSelectMode('latihan')}
+                className={`min-h-[42px] rounded-lg px-4 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  selectedMode === 'latihan'
+                    ? 'bg-[#E59A2B] text-[#121618]'
+                    : 'text-[#D6CFC2] hover:text-white'
+                }`}
+              >
+                Mode Latihan · Panduan Soket
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectMode('tantangan')}
+                className={`min-h-[42px] rounded-lg px-4 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  selectedMode === 'tantangan'
+                    ? 'bg-[#E59A2B] text-[#121618]'
+                    : 'text-[#D6CFC2] hover:text-white'
+                }`}
+              >
+                Mode Tantangan · Urai Mandiri
+              </button>
+            </div>
+            <p className="text-xs text-[#A8A296]">
+              {selectedMode === 'latihan'
+                ? 'Menampilkan jumlah suku kata dan garis bantu posisi rarangkén.'
+                : 'Menyembunyikan batas suku kata; Anda mengurai dan merakit kata secara mandiri.'}
+            </p>
+          </div>
+
+          {/* Tier Selection Grid */}
+          <div className="space-y-2.5">
+            <div className="text-xs font-medium text-[#A8A296]">Pilih Tingkat Kurikulum</div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {TIER_METADATA.map((t) => {
+                const tierPuzzles = CURRICULUM_PUZZLES.filter((p) => p.tier === t.tier);
+                const doneCount = tierPuzzles.filter((p) => progress.completedIds.includes(p.id)).length;
+                const active = selectedTier === t.tier;
+                return (
+                  <button
+                    key={t.tier}
+                    type="button"
+                    onClick={() => onSelectTier(t.tier)}
+                    className={`flex flex-col items-start justify-between rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E59A2B] ${
+                      active
+                        ? 'border-[#E59A2B] bg-[#222B2F]'
+                        : 'border-white/10 bg-[#181F22]/90 hover:border-white/25 hover:bg-[#1E262A]'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className={`text-sm font-semibold ${active ? 'text-[#E59A2B]' : 'text-[#F4F1EA]'}`}>
+                        Tingkat {t.tier}
+                      </span>
+                      <span className="font-mono-tabular text-xs text-[#A8A296]">
+                        {doneCount}/{tierPuzzles.length}
+                      </span>
+                    </div>
+                    <span className="mt-1 text-xs font-medium text-[#D6CFC2] line-clamp-1">
+                      {t.focus}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Primary CTA */}
+          <div className="flex flex-wrap items-center gap-4 pt-1">
+            <button
+              type="button"
+              onClick={onStartGame}
+              className="flex min-h-[48px] items-center gap-2.5 rounded-xl bg-[#E59A2B] px-7 py-3 text-base font-bold text-[#121618] transition-transform hover:bg-[#F0A83C] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F4F1EA] whitespace-nowrap shrink-0"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              <span>Mulai Merakit</span>
+            </button>
+            <span className="text-xs text-[#A8A296]">
+              Progres tersimpan otomatis di perangkat ini
+            </span>
+          </div>
+        </div>
+      </main>
+
+      {/* Single Flat Control-Hint Line */}
+      <footer className="relative z-10 border-t border-white/10 bg-[#121618]/80 px-6 py-3.5 text-center text-xs text-[#A8A296] lg:px-12">
+        Seret atau Klik Blok · Klik Soket untuk Pasang · Klik Blok Terpasang untuk Lepas · Enter Periksa · Esc Jeda
+      </footer>
+    </div>
+  );
+};
