@@ -6,9 +6,10 @@ import {
   BookOpen,
   RotateCcw,
   Check,
-  Plus,
   Sparkles,
   ArrowLeft,
+  Plus,
+  Award,
 } from 'lucide-react';
 import {
   ALL_BLOCKS,
@@ -25,16 +26,27 @@ import { TitleScreen } from './components/TitleScreen';
 import { SyllableSocketCard } from './components/SyllableSocketCard';
 import { GameOverModal, PauseGuideModal, RoundSummaryModal } from './components/GameModals';
 import {
+  ASSESSMENT_PUZZLE_IDS,
+  AssessmentCertificateModal,
+} from './components/AssessmentCertificateModal';
+import {
   playClickSound,
   playSnapSound,
   playSwaraLockSound,
   playVictoryChime,
   speakSundaneseWord,
 } from './utils/audio';
-import { EvaluationResult, evaluatePuzzleAssembly } from './utils/evaluator';
-import { GameMode, PersistedProgress, loadProgress, saveProgress } from './utils/storage';
+import { EvaluationAxisScores, EvaluationResult, evaluatePuzzleAssembly } from './utils/evaluator';
+import {
+  GameMode,
+  PersistedProgress,
+  computeOverallGameScore,
+  loadProgress,
+  saveProgress,
+} from './utils/storage';
 
 type GameState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'ROUND_SUMMARY' | 'GAME_OVER';
+type SessionType = 'tier' | 'assessment';
 
 function deterministicShuffle<T extends { id: string }>(items: T[], seedStr: string): T[] {
   const hash = (s: string) => {
@@ -56,30 +68,42 @@ function buildInitialSlots(puzzle: VocabularyPuzzle, mode: GameMode): SyllableSl
 export default function App() {
   const [progress, setProgress] = useState<PersistedProgress>(() => loadProgress());
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
+  const [sessionType, setSessionType] = useState<SessionType>('tier');
   const [selectedTier, setSelectedTier] = useState<number>(1);
   const [mode, setMode] = useState<GameMode>(() => loadProgress().preferredMode);
-  const [puzzleIdxInTier, setPuzzleIdxInTier] = useState<number>(0);
+  const [puzzleIdxInSession, setPuzzleIdxInSession] = useState<number>(0);
 
   const [slots, setSlots] = useState<SyllableSlotState[]>([]);
   const [selectedBlock, setSelectedBlock] = useState<AksaraBlock | null>(null);
   const [draggingBlock, setDraggingBlock] = useState<AksaraBlock | null>(null);
   const [shakingSlotId, setShakingSlotId] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<{ text: string; tone: 'warn' | 'info' } | null>(null);
+  const [toastMessage, setToastMessage] = useState<{ text: string; tone: 'warn' | 'info' } | null>(
+    null
+  );
 
   const [evaluationResult, setEvaluationResult] = useState<EvaluationResult | null>(null);
   const [sessionScores, setSessionScores] = useState<number[]>([]);
+  const [sessionAxesList, setSessionAxesList] = useState<EvaluationAxisScores[]>([]);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
 
   const [pauseModalOpen, setPauseModalOpen] = useState<boolean>(false);
   const [pauseModalTab, setPauseModalTab] = useState<'menu' | 'guide'>('menu');
 
-  const tierPuzzles = useMemo(
-    () => CURRICULUM_PUZZLES.filter((p) => p.tier === selectedTier),
-    [selectedTier]
+  const [assessmentModalOpen, setAssessmentModalOpen] = useState<boolean>(false);
+  const [assessmentModalTab, setAssessmentModalTab] = useState<'assessment' | 'certificate'>(
+    'assessment'
   );
 
-  const currentPuzzle = tierPuzzles[puzzleIdxInTier] || tierPuzzles[0];
+  const sessionPuzzles = useMemo(() => {
+    if (sessionType === 'assessment') {
+      return CURRICULUM_PUZZLES.filter((p) => ASSESSMENT_PUZZLE_IDS.includes(p.id));
+    }
+    return CURRICULUM_PUZZLES.filter((p) => p.tier === selectedTier);
+  }, [sessionType, selectedTier]);
+
+  const currentPuzzle = sessionPuzzles[puzzleIdxInSession] || sessionPuzzles[0];
   const currentTierMeta = TIER_METADATA.find((t) => t.tier === selectedTier) || TIER_METADATA[0];
+  const activeBoardMode: GameMode = sessionType === 'assessment' ? 'tantangan' : mode;
 
   // Persist progress changes
   useEffect(() => {
@@ -102,31 +126,51 @@ export default function App() {
     setTimeout(() => setShakingSlotId((curr) => (curr === slotId ? null : curr)), 260);
   }, []);
 
-  const initPuzzleBoard = useCallback(
-    (puzzle: VocabularyPuzzle, activeMode: GameMode) => {
-      setSlots(buildInitialSlots(puzzle, activeMode));
-      setSelectedBlock(null);
-      setDraggingBlock(null);
-      setEvaluationResult(null);
-      setToastMessage(null);
-    },
-    []
-  );
+  const initPuzzleBoard = useCallback((puzzle: VocabularyPuzzle, boardMode: GameMode) => {
+    setSlots(buildInitialSlots(puzzle, boardMode));
+    setSelectedBlock(null);
+    setDraggingBlock(null);
+    setEvaluationResult(null);
+    setToastMessage(null);
+  }, []);
+
+  const handleUpdateStudentName = useCallback((studentName: string) => {
+    setProgress((prev) => ({ ...prev, studentName }));
+  }, []);
 
   const handleStartGame = useCallback(() => {
-    const firstPuzzle = tierPuzzles[0];
-    setPuzzleIdxInTier(0);
+    const tierList = CURRICULUM_PUZZLES.filter((p) => p.tier === selectedTier);
+    const firstPuzzle = tierList[0];
+    setSessionType('tier');
+    setPuzzleIdxInSession(0);
     setSessionScores([]);
+    setSessionAxesList([]);
     initPuzzleBoard(firstPuzzle, mode);
     setGameState('PLAYING');
     playClickSound(progress.muted);
     setTimeout(() => {
       speakSundaneseWord(firstPuzzle.word, progress.muted);
     }, 180);
-  }, [tierPuzzles, mode, initPuzzleBoard, progress.muted]);
+  }, [selectedTier, mode, initPuzzleBoard, progress.muted]);
+
+  const handleStartAssessment = useCallback(() => {
+    const assessList = CURRICULUM_PUZZLES.filter((p) => ASSESSMENT_PUZZLE_IDS.includes(p.id));
+    const firstPuzzle = assessList[0];
+    setSessionType('assessment');
+    setPuzzleIdxInSession(0);
+    setSessionScores([]);
+    setSessionAxesList([]);
+    initPuzzleBoard(firstPuzzle, 'tantangan');
+    setGameState('PLAYING');
+    playClickSound(progress.muted);
+    setTimeout(() => {
+      speakSundaneseWord(firstPuzzle.word, progress.muted);
+    }, 180);
+  }, [initPuzzleBoard, progress.muted]);
 
   const handleSwitchMode = useCallback(
     (newMode: GameMode) => {
+      if (sessionType === 'assessment') return;
       setMode(newMode);
       setProgress((prev) => ({ ...prev, preferredMode: newMode }));
       if (gameState !== 'TITLE_MENU' && currentPuzzle) {
@@ -134,7 +178,7 @@ export default function App() {
       }
       playClickSound(progress.muted);
     },
-    [gameState, currentPuzzle, initPuzzleBoard, progress.muted]
+    [sessionType, gameState, currentPuzzle, initPuzzleBoard, progress.muted]
   );
 
   const handleToggleMute = useCallback(() => {
@@ -164,8 +208,7 @@ export default function App() {
     });
     currentPuzzle.distractorIds.forEach((id) => idSet.add(id));
 
-    // In Tantangan mode, add 2 subtle extra base/rarangkén blocks so syllable structure isn't trivially deducible
-    if (mode === 'tantangan') {
+    if (activeBoardMode === 'tantangan') {
       if (currentPuzzle.tier >= 2) idSet.add('pamaeh');
       if (currentPuzzle.tier >= 3) idSet.add('panghulu');
     }
@@ -184,7 +227,7 @@ export default function App() {
     );
 
     return { baseTrayBlocks: bases, rarangkenTrayBlocks: rarangkens };
-  }, [currentPuzzle, mode]);
+  }, [currentPuzzle, activeBoardMode]);
 
   // Core Socket Snap Logic
   const placeBlockIntoSocket = useCallback(
@@ -192,7 +235,6 @@ export default function App() {
       const targetSlot = slots.find((s) => s.id === slotId);
       if (!targetSlot) return;
 
-      // Rule 1: Base block (Swara or Ngalagena) must go to 'base'
       if (block.category === 'swara' || block.category === 'ngalagena') {
         if (targetZone !== 'base') {
           playSwaraLockSound(progress.muted);
@@ -226,7 +268,6 @@ export default function App() {
         return;
       }
 
-      // Rule 2: Rarangkén cannot go into 'base'
       if (targetZone === 'base') {
         playSwaraLockSound(progress.muted);
         triggerShake(slotId);
@@ -234,7 +275,6 @@ export default function App() {
         return;
       }
 
-      // Rule 3: Swara Lock — cannot attach Rarangkén when base is Swara
       if (targetSlot.base?.category === 'swara') {
         playSwaraLockSound(progress.muted);
         triggerShake(slotId);
@@ -242,7 +282,6 @@ export default function App() {
         return;
       }
 
-      // Rule 4: Require Ngalagena in base first (helpful guidance)
       if (!targetSlot.base) {
         playSwaraLockSound(progress.muted);
         triggerShake(slotId);
@@ -250,11 +289,10 @@ export default function App() {
         return;
       }
 
-      // Rule 5: Rarangkén must match its anatomical zone (luhur / handap / gigir)
       if (block.zone !== targetZone) {
         playSwaraLockSound(progress.muted);
         triggerShake(slotId);
-        if (mode === 'latihan') {
+        if (activeBoardMode === 'latihan') {
           showToast(
             `${block.name} dipasang di Soket ${ZONE_LABELS[block.zone].title}, bukan ${ZONE_LABELS[targetZone].title}.`
           );
@@ -264,7 +302,6 @@ export default function App() {
         return;
       }
 
-      // Rule 6: Place into target zone (max 2 items per zone, prevent duplicates)
       setSlots((prev) =>
         prev.map((s) => {
           if (s.id !== slotId) return s;
@@ -278,7 +315,7 @@ export default function App() {
       );
       playSnapSound(progress.muted);
     },
-    [slots, progress.muted, mode, triggerShake, showToast]
+    [slots, progress.muted, activeBoardMode, triggerShake, showToast]
   );
 
   const handleDropBlock = useCallback(
@@ -371,25 +408,72 @@ export default function App() {
         };
       });
     } else {
+      if (sessionType === 'tier') {
+        // Still record best attempt score if higher
+        setProgress((prev) => {
+          const prevBest = prev.bestScores[currentPuzzle.id] ?? 0;
+          if (result.scores.total <= prevBest) return prev;
+          return {
+            ...prev,
+            bestScores: { ...prev.bestScores, [currentPuzzle.id]: result.scores.total },
+          };
+        });
+      }
       playSwaraLockSound(progress.muted);
     }
-  }, [currentPuzzle, slots, progress.muted]);
+  }, [currentPuzzle, slots, progress.muted, sessionType]);
 
   const handleNextPuzzle = useCallback(() => {
     const score = evaluationResult?.scores.total ?? 0;
+    const axes = evaluationResult?.scores ?? { phonetic: 0, structure: 0, efficiency: 0, total: 0 };
     const updatedScores = [...sessionScores, score];
+    const updatedAxes = [...sessionAxesList, axes];
     setSessionScores(updatedScores);
+    setSessionAxesList(updatedAxes);
 
-    if (puzzleIdxInTier + 1 < tierPuzzles.length) {
-      const nextIdx = puzzleIdxInTier + 1;
-      const nextPuzzle = tierPuzzles[nextIdx];
-      setPuzzleIdxInTier(nextIdx);
-      initPuzzleBoard(nextPuzzle, mode);
+    if (puzzleIdxInSession + 1 < sessionPuzzles.length) {
+      const nextIdx = puzzleIdxInSession + 1;
+      const nextPuzzle = sessionPuzzles[nextIdx];
+      setPuzzleIdxInSession(nextIdx);
+      initPuzzleBoard(nextPuzzle, activeBoardMode);
       setGameState('PLAYING');
       playClickSound(progress.muted);
       setTimeout(() => {
         speakSundaneseWord(nextPuzzle.word, progress.muted);
       }, 180);
+    } else if (sessionType === 'assessment') {
+      const count = Math.max(1, updatedAxes.length);
+      const avgTotal = Math.round(updatedScores.reduce((a, b) => a + b, 0) / count);
+      const avgPhonetic = Math.round(updatedAxes.reduce((a, b) => a + b.phonetic, 0) / count);
+      const avgStructure = Math.round(updatedAxes.reduce((a, b) => a + b.structure, 0) / count);
+      const avgEfficiency = Math.round(updatedAxes.reduce((a, b) => a + b.efficiency, 0) / count);
+      const dateStr = new Date().toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      });
+
+      setProgress((prev) => ({
+        ...prev,
+        assessmentLastScore: avgTotal,
+        assessmentBestScore:
+          prev.assessmentBestScore !== null
+            ? Math.max(prev.assessmentBestScore, avgTotal)
+            : avgTotal,
+        assessmentLastAxes: {
+          phonetic: avgPhonetic,
+          structure: avgStructure,
+          efficiency: avgEfficiency,
+        },
+        assessmentDate: dateStr,
+      }));
+
+      setGameState('TITLE_MENU');
+      setAssessmentModalTab(avgTotal > 70 ? 'certificate' : 'assessment');
+      setAssessmentModalOpen(true);
+      if (avgTotal > 70) {
+        playVictoryChime(progress.muted);
+      }
     } else {
       setGameState('GAME_OVER');
       playVictoryChime(progress.muted);
@@ -397,20 +481,24 @@ export default function App() {
   }, [
     evaluationResult,
     sessionScores,
-    puzzleIdxInTier,
-    tierPuzzles,
+    sessionAxesList,
+    puzzleIdxInSession,
+    sessionPuzzles,
     initPuzzleBoard,
-    mode,
+    activeBoardMode,
     progress.muted,
+    sessionType,
   ]);
 
   const handleJumpTier = useCallback(
     (newTier: number) => {
       const puzzlesForTier = CURRICULUM_PUZZLES.filter((p) => p.tier === newTier);
       if (puzzlesForTier.length === 0) return;
+      setSessionType('tier');
       setSelectedTier(newTier);
-      setPuzzleIdxInTier(0);
+      setPuzzleIdxInSession(0);
       setSessionScores([]);
+      setSessionAxesList([]);
       initPuzzleBoard(puzzlesForTier[0], mode);
       setGameState('PLAYING');
     },
@@ -421,6 +509,10 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (assessmentModalOpen) {
+          setAssessmentModalOpen(false);
+          return;
+        }
         if (pauseModalOpen) {
           setPauseModalOpen(false);
           if (gameState === 'PAUSED') setGameState('PLAYING');
@@ -432,10 +524,10 @@ export default function App() {
         return;
       }
 
-      if (gameState === 'TITLE_MENU' && !pauseModalOpen) {
+      if (gameState === 'TITLE_MENU' && !pauseModalOpen && !assessmentModalOpen) {
         if (e.key === 'Enter' || e.key === ' ') {
           const activeTag = document.activeElement?.tagName.toLowerCase();
-          if (activeTag !== 'button') {
+          if (activeTag !== 'button' && activeTag !== 'input') {
             e.preventDefault();
             handleStartGame();
           }
@@ -443,10 +535,10 @@ export default function App() {
         return;
       }
 
-      if (gameState === 'PLAYING' && !pauseModalOpen) {
+      if (gameState === 'PLAYING' && !pauseModalOpen && !assessmentModalOpen) {
         if (e.key === 'Enter') {
           const activeTag = document.activeElement?.tagName.toLowerCase();
-          if (activeTag !== 'button') {
+          if (activeTag !== 'button' && activeTag !== 'input') {
             e.preventDefault();
             handleCheckAnswer();
           }
@@ -456,14 +548,11 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gameState, pauseModalOpen, handleStartGame, handleCheckAnswer]);
+  }, [gameState, pauseModalOpen, assessmentModalOpen, handleStartGame, handleCheckAnswer]);
 
-  const liveWordPreview = useMemo(
-    () => slots.map(composeSyllableUnicode).join(''),
-    [slots]
-  );
-
+  const liveWordPreview = useMemo(() => slots.map(composeSyllableUnicode).join(''), [slots]);
   const activeBlockForGhost = draggingBlock || selectedBlock;
+  const { qualifyingScore, canDownloadCertificate } = computeOverallGameScore(progress);
 
   if (gameState === 'TITLE_MENU') {
     return (
@@ -474,8 +563,14 @@ export default function App() {
           selectedMode={mode}
           onSelectTier={setSelectedTier}
           onSelectMode={handleSwitchMode}
+          onUpdateStudentName={handleUpdateStudentName}
           onToggleMute={handleToggleMute}
           onStartGame={handleStartGame}
+          onStartAssessment={handleStartAssessment}
+          onOpenAssessmentModal={(tab) => {
+            setAssessmentModalTab(tab);
+            setAssessmentModalOpen(true);
+          }}
           onOpenGuide={() => {
             setPauseModalTab('guide');
             setPauseModalOpen(true);
@@ -491,13 +586,28 @@ export default function App() {
           onSwitchMode={handleSwitchMode}
           onJumpTier={handleJumpTier}
           onResetWord={() => {}}
+          onOpenAssessment={() => {
+            setAssessmentModalTab('assessment');
+            setAssessmentModalOpen(true);
+          }}
           onReturnTitle={() => setPauseModalOpen(false)}
+        />
+        <AssessmentCertificateModal
+          isOpen={assessmentModalOpen}
+          initialTab={assessmentModalTab}
+          progress={progress}
+          onClose={() => setAssessmentModalOpen(false)}
+          onUpdateStudentName={handleUpdateStudentName}
+          onStartAssessment={handleStartAssessment}
         />
       </>
     );
   }
 
-  const bestForCurrent = currentPuzzle ? progress.bestScores[currentPuzzle.id] ?? 0 : 0;
+  const sessionAverageSoFar =
+    sessionScores.length > 0
+      ? Math.round(sessionScores.reduce((a, b) => a + b, 0) / sessionScores.length)
+      : 0;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#121618] text-[#F4F1EA]">
@@ -518,43 +628,63 @@ export default function App() {
           </button>
           <div className="flex items-center gap-2 text-sm truncate">
             <span className="font-semibold text-[#F4F1EA] whitespace-nowrap">
-              {currentTierMeta.title}
+              {sessionType === 'assessment' ? 'Asesmen Kompetensi' : currentTierMeta.title}
             </span>
             <span className="text-[#6B655B]" aria-hidden="true">·</span>
             <span className="font-mono-tabular text-xs text-[#B8B2A6] whitespace-nowrap">
-              Kata {puzzleIdxInTier + 1}/{tierPuzzles.length}
+              Soal {puzzleIdxInSession + 1}/{sessionPuzzles.length}
             </span>
           </div>
         </div>
 
-        {/* Mode Segmented Toggle */}
-        <div className="hidden sm:flex items-center rounded-lg border border-white/10 bg-[#121618] p-0.5">
-          <button
-            type="button"
-            onClick={() => handleSwitchMode('latihan')}
-            className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              mode === 'latihan' ? 'bg-[#E59A2B] text-[#121618]' : 'text-[#B8B2A6] hover:text-white'
-            }`}
-          >
-            Latihan
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSwitchMode('tantangan')}
-            className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              mode === 'tantangan' ? 'bg-[#E59A2B] text-[#121618]' : 'text-[#B8B2A6] hover:text-white'
-            }`}
-          >
-            Tantangan
-          </button>
-        </div>
+        {/* Mode Segmented Toggle (disabled during Assessment) */}
+        {sessionType === 'tier' ? (
+          <div className="hidden sm:flex items-center rounded-lg border border-white/10 bg-[#121618] p-0.5">
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('latihan')}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                mode === 'latihan' ? 'bg-[#E59A2B] text-[#121618]' : 'text-[#B8B2A6] hover:text-white'
+              }`}
+            >
+              Latihan
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('tantangan')}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                mode === 'tantangan' ? 'bg-[#E59A2B] text-[#121618]' : 'text-[#B8B2A6] hover:text-white'
+              }`}
+            >
+              Tantangan
+            </button>
+          </div>
+        ) : (
+          <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-[#E59A2B]">
+            <span>Mode Ujian Mandiri · Syarat Sertifikat &gt; 70</span>
+          </div>
+        )}
 
         {/* Right Utility Controls */}
         <div className="flex items-center gap-2.5 shrink-0">
           <div className="hidden md:flex items-center gap-1.5 text-xs text-[#B8B2A6]">
-            <span>Skor Terbaik</span>
-            <span className="font-mono-tabular font-semibold text-[#E59A2B]">{bestForCurrent}</span>
+            <span>{sessionType === 'assessment' ? 'Skor Sesi' : 'Skor Game'}</span>
+            <span className="font-mono-tabular font-semibold text-[#E59A2B]">
+              {sessionType === 'assessment' ? sessionAverageSoFar : qualifyingScore}
+            </span>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAssessmentModalTab(canDownloadCertificate ? 'certificate' : 'assessment');
+              setAssessmentModalOpen(true);
+            }}
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-white/12 bg-[#1E2528] px-3 text-xs font-medium text-[#F4F1EA] hover:border-[#E59A2B]/60 whitespace-nowrap shrink-0"
+          >
+            <Award className={`h-3.5 w-3.5 ${canDownloadCertificate ? 'text-[#10B981]' : 'text-[#E59A2B]'}`} />
+            <span className="hidden lg:inline">Asesmen &amp; Sertifikat</span>
+          </button>
 
           <button
             type="button"
@@ -605,7 +735,7 @@ export default function App() {
                   {currentPuzzle.word}
                 </h1>
                 <span className="font-mono-tabular text-sm text-[#E59A2B]">
-                  {mode === 'latihan' ? currentPuzzle.syllableDisplay : 'Urai suku kata mandiri'}
+                  {activeBoardMode === 'latihan' ? currentPuzzle.syllableDisplay : 'Urai suku kata mandiri'}
                 </span>
               </div>
             </div>
@@ -636,7 +766,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                initPuzzleBoard(currentPuzzle, mode);
+                initPuzzleBoard(currentPuzzle, activeBoardMode);
                 playClickSound(progress.muted);
               }}
               className="flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/15 bg-[#121618] px-3.5 py-2 text-sm font-medium text-[#CEC8BC] hover:bg-white/5 hover:text-white whitespace-nowrap shrink-0"
@@ -664,9 +794,9 @@ export default function App() {
                 key={slot.id}
                 slot={slot}
                 slotIndex={idx}
-                mode={mode}
+                mode={activeBoardMode}
                 activeBlock={activeBlockForGhost}
-                canRemoveSlot={mode === 'tantangan' && slots.length > 1}
+                canRemoveSlot={activeBoardMode === 'tantangan' && slots.length > 1}
                 onDropBlock={handleDropBlock}
                 onClickSocket={handleClickSocket}
                 onRemovePlacedBlock={handleRemovePlacedBlock}
@@ -676,7 +806,7 @@ export default function App() {
               />
             ))}
 
-            {mode === 'tantangan' && slots.length < 6 && (
+            {activeBoardMode === 'tantangan' && slots.length < 6 && (
               <button
                 type="button"
                 onClick={handleAddSlot}
@@ -713,7 +843,7 @@ export default function App() {
 
         {/* Bottom Tile Tray */}
         <section className="grid grid-cols-1 gap-4 rounded-2xl border border-white/10 bg-[#192023] p-4 lg:grid-cols-2">
-          {/* Group 1: Aksara Dasar (Swara & Ngalagena) */}
+          {/* Group 1: Aksara Dasar */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold text-[#D6CFC2]">
@@ -787,7 +917,7 @@ export default function App() {
               <h2 className="text-xs font-semibold text-[#D6CFC2]">
                 Rarangkén · Pengubah Bunyi (Khusus Ngalagena)
               </h2>
-              {mode === 'latihan' && (
+              {activeBoardMode === 'latihan' && (
                 <span className="flex items-center gap-1 text-[11px] text-[#E59A2B]">
                   <Sparkles className="h-3 w-3" />
                   <span>Posisi soket ditampilkan</span>
@@ -831,7 +961,7 @@ export default function App() {
                           : 'border-white/15 bg-[#20282C] text-[#F4F1EA] hover:border-[#E59A2B]'
                       }`}
                     >
-                      {mode === 'latihan' && (
+                      {activeBoardMode === 'latihan' && (
                         <span className="text-[10px] font-medium text-[#E59A2B]">
                           {zoneShort}
                         </span>
@@ -855,7 +985,7 @@ export default function App() {
       <PauseGuideModal
         isOpen={pauseModalOpen}
         initialTab={pauseModalTab}
-        mode={mode}
+        mode={activeBoardMode}
         currentTier={selectedTier}
         isFromTitle={false}
         onClose={() => {
@@ -864,7 +994,11 @@ export default function App() {
         }}
         onSwitchMode={handleSwitchMode}
         onJumpTier={handleJumpTier}
-        onResetWord={() => initPuzzleBoard(currentPuzzle, mode)}
+        onResetWord={() => initPuzzleBoard(currentPuzzle, activeBoardMode)}
+        onOpenAssessment={() => {
+          setAssessmentModalTab('assessment');
+          setAssessmentModalOpen(true);
+        }}
         onReturnTitle={() => {
           setPauseModalOpen(false);
           setGameState('TITLE_MENU');
@@ -875,7 +1009,8 @@ export default function App() {
         isOpen={gameState === 'ROUND_SUMMARY'}
         puzzle={currentPuzzle}
         result={evaluationResult}
-        hasNextPuzzle={puzzleIdxInTier + 1 < tierPuzzles.length}
+        hasNextPuzzle={puzzleIdxInSession + 1 < sessionPuzzles.length}
+        isAssessmentSession={sessionType === 'assessment'}
         onSpeak={handleSpeakCurrent}
         onRetry={() => {
           setGameState('PLAYING');
@@ -891,7 +1026,20 @@ export default function App() {
         hasNextTier={selectedTier < 5}
         onPlayAgain={handleStartGame}
         onNextTier={() => handleJumpTier(selectedTier + 1)}
+        onOpenCertificate={() => {
+          setAssessmentModalTab(canDownloadCertificate ? 'certificate' : 'assessment');
+          setAssessmentModalOpen(true);
+        }}
         onReturnTitle={() => setGameState('TITLE_MENU')}
+      />
+
+      <AssessmentCertificateModal
+        isOpen={assessmentModalOpen}
+        initialTab={assessmentModalTab}
+        progress={progress}
+        onClose={() => setAssessmentModalOpen(false)}
+        onUpdateStudentName={handleUpdateStudentName}
+        onStartAssessment={handleStartAssessment}
       />
     </div>
   );

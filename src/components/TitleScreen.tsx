@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Volume2, VolumeX, Play, BookOpen } from 'lucide-react';
+import { Volume2, VolumeX, Play, BookOpen, Award, User, ClipboardCheck } from 'lucide-react';
 import { TIER_METADATA, CURRICULUM_PUZZLES } from '../data/curriculum';
-import { GameMode, PersistedProgress } from '../utils/storage';
+import { GameMode, PersistedProgress, computeOverallGameScore } from '../utils/storage';
 
 interface TitleScreenProps {
   progress: PersistedProgress;
@@ -9,8 +9,11 @@ interface TitleScreenProps {
   selectedMode: GameMode;
   onSelectTier: (tier: number) => void;
   onSelectMode: (mode: GameMode) => void;
+  onUpdateStudentName: (name: string) => void;
   onToggleMute: () => void;
   onStartGame: () => void;
+  onStartAssessment: () => void;
+  onOpenAssessmentModal: (tab: 'assessment' | 'certificate') => void;
   onOpenGuide: () => void;
 }
 
@@ -20,11 +23,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   selectedMode,
   onSelectTier,
   onSelectMode,
+  onUpdateStudentName,
   onToggleMute,
   onStartGame,
+  onStartAssessment,
+  onOpenAssessmentModal,
   onOpenGuide,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const { qualifyingScore, canDownloadCertificate } = computeOverallGameScore(progress);
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#121618] text-[#F4F1EA] flex flex-col justify-between">
@@ -46,8 +53,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className="absolute inset-0 bg-gradient-to-t from-[#121618] via-transparent to-[#121618]/70" />
       </div>
 
-      {/* Top Utility Row */}
-      <header className="relative z-10 flex items-center justify-between px-6 py-5 lg:px-12">
+      {/* Top Utility Row with Student Name Input in Top-Right */}
+      <header className="relative z-10 flex flex-wrap items-center justify-between gap-4 px-6 py-5 lg:px-12">
         <div className="flex items-center gap-3">
           <span className="font-sunda text-xl text-[#E59A2B]" aria-hidden="true">
             ᮛᮊᮤᮒ᮪
@@ -57,20 +64,49 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Student Name Input (Top Right of Home) */}
+          <div className="flex min-h-[42px] items-center gap-2 rounded-lg border border-white/20 bg-[#181F22]/95 px-3 py-1.5 focus-within:border-[#E59A2B]">
+            <User className="h-4 w-4 text-[#E59A2B] shrink-0" />
+            <input
+              type="text"
+              value={progress.studentName}
+              onChange={(e) => onUpdateStudentName(e.target.value)}
+              placeholder="Nama Siswa..."
+              aria-label="Input nama siswa"
+              maxLength={48}
+              className="w-36 sm:w-44 bg-transparent text-sm font-medium text-[#F4F1EA] placeholder:text-[#8E887C] focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenAssessmentModal(canDownloadCertificate ? 'certificate' : 'assessment')}
+            className="flex min-h-[42px] items-center gap-2 rounded-lg border border-white/15 bg-[#1B2225]/90 px-4 py-2 text-sm font-medium text-[#F4F1EA] transition-colors hover:border-[#E59A2B]/60 hover:bg-[#232C30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E59A2B] whitespace-nowrap shrink-0"
+          >
+            <Award className={`h-4 w-4 ${canDownloadCertificate ? 'text-[#10B981]' : 'text-[#E59A2B]'}`} />
+            <span>Asesmen &amp; Sertifikat</span>
+            {qualifyingScore > 0 && (
+              <span className="font-mono-tabular text-xs text-[#E59A2B]">
+                · {qualifyingScore}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={onOpenGuide}
-            className="flex min-h-[42px] items-center gap-2 rounded-lg border border-white/15 bg-[#1B2225]/80 px-4 py-2 text-sm font-medium text-[#F4F1EA] transition-colors hover:border-[#E59A2B]/60 hover:bg-[#232C30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E59A2B] whitespace-nowrap shrink-0"
+            className="flex min-h-[42px] items-center gap-2 rounded-lg border border-white/15 bg-[#1B2225]/90 px-4 py-2 text-sm font-medium text-[#F4F1EA] transition-colors hover:border-[#E59A2B]/60 hover:bg-[#232C30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E59A2B] whitespace-nowrap shrink-0"
           >
             <BookOpen className="h-4 w-4 text-[#E59A2B]" />
             <span>Panduan Soket</span>
           </button>
+
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={progress.muted ? 'Aktifkan suara' : 'Bisukan suara'}
-            className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-white/15 bg-[#1B2225]/80 text-[#F4F1EA] transition-colors hover:border-[#E59A2B]/60 hover:bg-[#232C30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E59A2B]"
+            className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-white/15 bg-[#1B2225]/90 text-[#F4F1EA] transition-colors hover:border-[#E59A2B]/60 hover:bg-[#232C30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E59A2B]"
           >
             {progress.muted ? <VolumeX className="h-4 w-4 text-[#B8B2A6]" /> : <Volume2 className="h-4 w-4 text-[#E59A2B]" />}
           </button>
@@ -79,7 +115,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Main Content Split */}
       <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 py-6 lg:px-12">
-        <div className="max-w-2xl space-y-7">
+        <div className="max-w-2xl space-y-6">
           {/* Bespoke SVG Title Lockup */}
           <div className="space-y-3">
             <svg
@@ -125,7 +161,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
 
           {/* Mode Selection */}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <div className="text-xs font-medium text-[#A8A296]">Pilih Mode Perakitan</div>
             <div className="inline-flex rounded-xl border border-white/12 bg-[#1A2124] p-1">
               <button
@@ -159,7 +195,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
 
           {/* Tier Selection Grid */}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <div className="text-xs font-medium text-[#A8A296]">Pilih Tingkat Kurikulum</div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {TIER_METADATA.map((t) => {
@@ -194,8 +230,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           </div>
 
-          {/* Primary CTA */}
-          <div className="flex flex-wrap items-center gap-4 pt-1">
+          {/* Primary CTA + Assessment Shortcut */}
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
               onClick={onStartGame}
@@ -204,8 +240,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <Play className="h-4 w-4 fill-current" />
               <span>Mulai Merakit</span>
             </button>
+
+            <button
+              type="button"
+              onClick={onStartAssessment}
+              className="flex min-h-[48px] items-center gap-2 rounded-xl border border-white/20 bg-[#1B2225]/90 px-5 py-3 text-sm font-semibold text-[#F4F1EA] transition-colors hover:border-[#E59A2B] hover:bg-[#232C30] whitespace-nowrap shrink-0"
+            >
+              <ClipboardCheck className="h-4 w-4 text-[#E59A2B]" />
+              <span>Mulai Asesmen (5 Soal)</span>
+            </button>
+
             <span className="text-xs text-[#A8A296]">
-              Progres tersimpan otomatis di perangkat ini
+              Skor &gt; 70 membuka unduhan sertifikat
             </span>
           </div>
         </div>

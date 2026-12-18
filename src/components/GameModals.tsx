@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Volume2, CheckCircle2, AlertTriangle, ArrowRight, RotateCcw, Home, X, Layers } from 'lucide-react';
+import { Volume2, CheckCircle2, AlertTriangle, ArrowRight, RotateCcw, Home, X, Layers, Award } from 'lucide-react';
 import { RARANGKEN_BLOCKS, SWARA_BLOCKS } from '../data/aksara';
 import { CURRICULUM_PUZZLES, TIER_METADATA, VocabularyPuzzle } from '../data/curriculum';
 import { EvaluationResult } from '../utils/evaluator';
-import { GameMode, PersistedProgress } from '../utils/storage';
+import { GameMode, PersistedProgress, computeOverallGameScore } from '../utils/storage';
 
 interface PauseGuideModalProps {
   isOpen: boolean;
@@ -15,6 +15,7 @@ interface PauseGuideModalProps {
   onSwitchMode: (mode: GameMode) => void;
   onJumpTier: (tier: number) => void;
   onResetWord: () => void;
+  onOpenAssessment: () => void;
   onReturnTitle: () => void;
 }
 
@@ -28,6 +29,7 @@ export const PauseGuideModal: React.FC<PauseGuideModalProps> = ({
   onSwitchMode,
   onJumpTier,
   onResetWord,
+  onOpenAssessment,
   onReturnTitle,
 }) => {
   const [tab, setTab] = useState<'menu' | 'guide'>(initialTab);
@@ -175,6 +177,17 @@ export const PauseGuideModal: React.FC<PauseGuideModalProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAssessment();
+                  }}
+                  className="flex min-h-[42px] items-center gap-2 rounded-xl border border-[#E59A2B]/40 bg-[#141A1C] px-4 py-2 text-sm font-medium text-[#E59A2B] hover:bg-[#242D31]"
+                >
+                  <Award className="h-4 w-4" />
+                  <span>Asesmen &amp; Sertifikat</span>
+                </button>
+                <button
+                  type="button"
                   onClick={onReturnTitle}
                   className="flex min-h-[42px] items-center gap-2 rounded-xl border border-white/15 bg-[#141A1C] px-4 py-2 text-sm font-medium text-[#CEC8BC] hover:bg-white/10 hover:text-white"
                 >
@@ -274,6 +287,7 @@ interface RoundSummaryModalProps {
   puzzle: VocabularyPuzzle;
   result: EvaluationResult | null;
   hasNextPuzzle: boolean;
+  isAssessmentSession: boolean;
   onSpeak: (word: string) => void;
   onRetry: () => void;
   onNext: () => void;
@@ -284,6 +298,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   puzzle,
   result,
   hasNextPuzzle,
+  isAssessmentSession,
   onSpeak,
   onRetry,
   onNext,
@@ -440,7 +455,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
 
         {/* Footer Actions */}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-white/10 bg-[#141A1C] px-6 py-4">
-          {!isExactCanonical && (
+          {!isExactCanonical && !isAssessmentSession && (
             <button
               type="button"
               onClick={onRetry}
@@ -450,13 +465,19 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
               <span>{passed ? 'Sempurnakan' : 'Perbaiki Rakitan'}</span>
             </button>
           )}
-          {passed && (
+          {(passed || isAssessmentSession) && (
             <button
               type="button"
               onClick={onNext}
               className="flex min-h-[42px] items-center gap-2 rounded-xl bg-[#E59A2B] px-5 py-2 text-sm font-bold text-[#121618] hover:bg-[#F0A83C] whitespace-nowrap shrink-0"
             >
-              <span>{hasNextPuzzle ? 'Kosa Kata Berikutnya' : 'Lihat Ringkasan Tingkat'}</span>
+              <span>
+                {hasNextPuzzle
+                  ? 'Kosa Kata Berikutnya'
+                  : isAssessmentSession
+                    ? 'Lihat Hasil Asesmen'
+                    : 'Lihat Ringkasan Tingkat'}
+              </span>
               <ArrowRight className="h-4 w-4" />
             </button>
           )}
@@ -474,6 +495,7 @@ interface GameOverModalProps {
   hasNextTier: boolean;
   onPlayAgain: () => void;
   onNextTier: () => void;
+  onOpenCertificate: () => void;
   onReturnTitle: () => void;
 }
 
@@ -485,6 +507,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   hasNextTier,
   onPlayAgain,
   onNextTier,
+  onOpenCertificate,
   onReturnTitle,
 }) => {
   if (!isOpen) return null;
@@ -495,6 +518,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
       : 0;
   const totalCompleted = progress.completedIds.length;
   const totalCurriculum = CURRICULUM_PUZZLES.length;
+  const { canDownloadCertificate, qualifyingScore } = computeOverallGameScore(progress);
 
   return (
     <div
@@ -544,6 +568,14 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             className="min-h-[42px] rounded-xl border border-white/15 bg-[#1E262A] px-4 py-2 text-sm font-medium text-[#CEC8BC] hover:text-white whitespace-nowrap shrink-0"
           >
             Menu Utama
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCertificate}
+            className="flex min-h-[42px] items-center gap-2 rounded-xl border border-[#10B981]/40 bg-[#0F5132]/35 px-4 py-2 text-sm font-semibold text-[#34D399] hover:bg-[#0F5132]/55 whitespace-nowrap shrink-0"
+          >
+            <Award className="h-4 w-4" />
+            <span>{canDownloadCertificate ? `Unduh Sertifikat (${qualifyingScore})` : 'Asesmen & Sertifikat'}</span>
           </button>
           <button
             type="button"
