@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
-import { Volume2, VolumeX, Play, BookOpen, Award, User, ClipboardCheck } from 'lucide-react';
-import { TIER_METADATA, CURRICULUM_PUZZLES } from '../data/curriculum';
+import {
+  Volume2,
+  VolumeX,
+  Play,
+  BookOpen,
+  Award,
+  User,
+  ClipboardCheck,
+  RotateCcw,
+} from 'lucide-react';
+import { TIER_METADATA } from '../data/curriculum';
 import { GameMode, PersistedProgress, computeOverallGameScore } from '../utils/storage';
 
 interface TitleScreenProps {
@@ -15,6 +24,7 @@ interface TitleScreenProps {
   onStartAssessment: () => void;
   onOpenAssessmentModal: (tab: 'assessment' | 'certificate') => void;
   onOpenGuide: () => void;
+  onResetAll: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
@@ -29,9 +39,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStartAssessment,
   onOpenAssessmentModal,
   onOpenGuide,
+  onResetAll,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
-  const { qualifyingScore, canDownloadCertificate } = computeOverallGameScore(progress);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  const { tiers, totalCurriculumScore, qualifyingScore, canDownloadCertificate } =
+    computeOverallGameScore(progress);
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#121618] text-[#F4F1EA] flex flex-col justify-between">
@@ -53,7 +67,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         <div className="absolute inset-0 bg-gradient-to-t from-[#121618] via-transparent to-[#121618]/70" />
       </div>
 
-      {/* Top Utility Row with Student Name Input in Top-Right */}
+      {/* Top Utility Row with Student Name Input & Reset Button in Top-Right */}
       <header className="relative z-10 flex flex-wrap items-center justify-between gap-4 px-6 py-5 lg:px-12">
         <div className="flex items-center gap-3">
           <span className="font-sunda text-xl text-[#E59A2B]" aria-hidden="true">
@@ -65,7 +79,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Student Name Input (Top Right of Home) */}
+          {/* Student Name Input */}
           <div className="flex min-h-[42px] items-center gap-2 rounded-lg border border-white/20 bg-[#181F22]/95 px-3 py-1.5 focus-within:border-[#E59A2B]">
             <User className="h-4 w-4 text-[#E59A2B] shrink-0" />
             <input
@@ -86,11 +100,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           >
             <Award className={`h-4 w-4 ${canDownloadCertificate ? 'text-[#10B981]' : 'text-[#E59A2B]'}`} />
             <span>Asesmen &amp; Sertifikat</span>
-            {qualifyingScore > 0 && (
-              <span className="font-mono-tabular text-xs text-[#E59A2B]">
-                · {qualifyingScore}
-              </span>
-            )}
+            <span className="font-mono-tabular text-xs text-[#E59A2B]">
+              · {qualifyingScore}/100
+            </span>
           </button>
 
           <button
@@ -109,6 +121,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-white/15 bg-[#1B2225]/90 text-[#F4F1EA] transition-colors hover:border-[#E59A2B]/60 hover:bg-[#232C30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E59A2B]"
           >
             {progress.muted ? <VolumeX className="h-4 w-4 text-[#B8B2A6]" /> : <Volume2 className="h-4 w-4 text-[#E59A2B]" />}
+          </button>
+
+          {/* Reset Button (Top-Right of Home) */}
+          <button
+            type="button"
+            onClick={() => setConfirmResetOpen(true)}
+            aria-label="Reset skor dan data siswa"
+            title="Reset skor, progres, dan nama siswa"
+            className="flex min-h-[42px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#1B2225]/90 px-3.5 py-2 text-sm font-medium text-[#CEC8BC] transition-colors hover:border-[#DC2626]/70 hover:bg-[#2A1B1D] hover:text-[#FCA5A5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E59A2B] whitespace-nowrap shrink-0"
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span>Reset</span>
           </button>
         </div>
       </header>
@@ -194,13 +218,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </p>
           </div>
 
-          {/* Tier Selection Grid */}
+          {/* Tier Selection Grid (Each tier max 20 pts, Total = 100 pts) */}
           <div className="space-y-2">
-            <div className="text-xs font-medium text-[#A8A296]">Pilih Tingkat Kurikulum</div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-[#A8A296]">
+                Pilih Tingkat Kurikulum (Maks. 20 poin / tingkat)
+              </span>
+              <span className="font-mono-tabular font-semibold text-[#E59A2B]">
+                Total Skor: {totalCurriculumScore}/100
+              </span>
+            </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {TIER_METADATA.map((t) => {
-                const tierPuzzles = CURRICULUM_PUZZLES.filter((p) => p.tier === t.tier);
-                const doneCount = tierPuzzles.filter((p) => progress.completedIds.includes(p.id)).length;
+                const tierInfo = tiers.find((item) => item.tier === t.tier);
+                const tierScore = tierInfo?.score ?? 0;
+                const doneCount = tierInfo?.completedCount ?? 0;
+                const totalCount = tierInfo?.totalCount ?? 4;
                 const active = selectedTier === t.tier;
                 return (
                   <button
@@ -217,13 +250,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       <span className={`text-sm font-semibold ${active ? 'text-[#E59A2B]' : 'text-[#F4F1EA]'}`}>
                         Tingkat {t.tier}
                       </span>
-                      <span className="font-mono-tabular text-xs text-[#A8A296]">
-                        {doneCount}/{tierPuzzles.length}
+                      <span className="font-mono-tabular text-xs text-[#D6CFC2]">
+                        {tierScore}/20
                       </span>
                     </div>
-                    <span className="mt-1 text-xs font-medium text-[#D6CFC2] line-clamp-1">
-                      {t.focus}
-                    </span>
+                    <div className="mt-1 flex w-full items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[#A8A296] line-clamp-1">
+                        {t.focus}
+                      </span>
+                      <span className="font-mono-tabular text-[11px] text-[#8E887C] shrink-0">
+                        {doneCount}/{totalCount}
+                      </span>
+                    </div>
                   </button>
                 );
               })}
@@ -261,6 +299,45 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <footer className="relative z-10 border-t border-white/10 bg-[#121618]/80 px-6 py-3.5 text-center text-xs text-[#A8A296] lg:px-12">
         Seret atau Klik Blok · Klik Soket untuk Pasang · Klik Blok Terpasang untuk Lepas · Enter Periksa · Esc Jeda
       </footer>
+
+      {/* Reset Confirmation Modal */}
+      {confirmResetOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Konfirmasi Reset Progres"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-[#192023] p-6 text-[#F4F1EA] shadow-2xl">
+            <h2 className="font-display text-xl font-bold text-[#F4F1EA]">
+              Reset Skor &amp; Data Siswa?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#B8B2A6]">
+              Seluruh skor tingkat (0/100), hasil asesmen, dan nama siswa pada perangkat ini akan
+              dihapus agar permainan dapat dimulai dari awal.
+            </p>
+            <div className="mt-6 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(false)}
+                className="min-h-[42px] rounded-xl border border-white/15 bg-[#1E262A] px-4 py-2 text-sm font-medium text-[#CEC8BC] hover:text-white"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onResetAll();
+                  setConfirmResetOpen(false);
+                }}
+                className="min-h-[42px] rounded-xl bg-[#DC2626] px-5 py-2 text-sm font-bold text-white hover:bg-[#EF4444]"
+              >
+                Ya, Reset Semua
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

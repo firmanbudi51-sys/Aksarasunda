@@ -36,8 +36,13 @@ export const AssessmentCertificateModal: React.FC<AssessmentCertificateModalProp
     setTab(initialTab);
   }, [initialTab, isOpen]);
 
-  const { curriculumAvg, qualifyingScore, qualifiedVia, canDownloadCertificate } =
-    computeOverallGameScore(progress);
+  const {
+    tiers,
+    totalCurriculumScore,
+    qualifyingScore,
+    qualifiedVia,
+    canDownloadCertificate,
+  } = computeOverallGameScore(progress);
 
   const hasName = progress.studentName.trim().length > 0;
   const issueDate =
@@ -158,7 +163,7 @@ export const AssessmentCertificateModal: React.FC<AssessmentCertificateModalProp
 
             <div className="flex items-center gap-5 border-l border-white/10 pl-5">
               <div>
-                <div className="text-[11px] text-[#A8A296]">Skor Terbaik</div>
+                <div className="text-[11px] text-[#A8A296]">Skor Tertinggi</div>
                 <div
                   className={`font-mono-tabular text-2xl font-bold ${
                     canDownloadCertificate ? 'text-[#10B981]' : 'text-[#E59A2B]'
@@ -181,27 +186,60 @@ export const AssessmentCertificateModal: React.FC<AssessmentCertificateModalProp
             <div className="space-y-5">
               <div>
                 <h2 className="font-display text-2xl font-bold text-[#F4F1EA]">
-                  Asesmen Kompetensi Aksara Sunda
+                  Asesmen &amp; Rekap Skor (Total 100 Poin)
                 </h2>
                 <p className="mt-1 text-sm text-[#B8B2A6]">
-                  Uji penguasaan 5 tingkat kosa kata (Swara, Ngalagena, Rarangkén vokal, Konsonan
-                  penutup, dan Sisipan gugus) tanpa panduan posisi soket. Raih skor lebih dari{' '}
-                  <strong className="text-[#F4F1EA]">70 poin</strong> untuk mengunduh sertifikat.
+                  Setiap tingkat bernilai maksimal <strong className="text-[#F4F1EA]">20 poin</strong>{' '}
+                  (5 tingkat = <strong className="text-[#F4F1EA]">100 poin</strong>), atau ikuti{' '}
+                  <strong className="text-[#F4F1EA]">Asesmen 5 Soal</strong> (20 poin per soal = 100
+                  poin). Raih skor lebih dari <strong className="text-[#F4F1EA]">70 poin</strong> untuk
+                  mengunduh sertifikat.
                 </p>
+              </div>
+
+              {/* 5-Tier Breakdown (20 pts each = 100 total) */}
+              <div className="rounded-xl border border-white/10 bg-[#141A1C] p-4">
+                <div className="mb-3 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#CEC8BC]">
+                    Perolehan Skor Kurikulum per Tingkat (Maks. 20 / tingkat)
+                  </span>
+                  <span className="font-mono-tabular font-bold text-[#E59A2B]">
+                    Total: {totalCurriculumScore}/100
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {tiers.map((t) => (
+                    <div
+                      key={t.tier}
+                      className="rounded-lg border border-white/10 bg-[#192023] p-2.5 text-center"
+                    >
+                      <div className="text-[11px] text-[#A8A296]">Tingkat {t.tier}</div>
+                      <div className="font-mono-tabular mt-0.5 text-lg font-bold text-[#F4F1EA]">
+                        {t.score}
+                        <span className="text-xs font-normal text-[#8E887C]">/20</span>
+                      </div>
+                      <div className="font-mono-tabular text-[11px] text-[#8E887C]">
+                        {t.completedCount}/{t.totalCount} kata
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* Assessment Score Summary */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="rounded-xl border border-white/10 bg-[#141A1C] p-4">
-                  <div className="text-xs text-[#A8A296]">Skor Asesmen Terbaik</div>
+                  <div className="text-xs text-[#A8A296]">Skor Asesmen (5 Soal)</div>
                   <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#E59A2B]">
-                    {progress.assessmentBestScore !== null ? progress.assessmentBestScore : '—'}
+                    {progress.assessmentBestScore !== null
+                      ? `${progress.assessmentBestScore}/100`
+                      : '—'}
                   </div>
                 </div>
                 <div className="rounded-xl border border-white/10 bg-[#141A1C] p-4">
-                  <div className="text-xs text-[#A8A296]">Rata-rata Latihan</div>
+                  <div className="text-xs text-[#A8A296]">Total Skor 5 Tingkat</div>
                   <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#F4F1EA]">
-                    {curriculumAvg}
+                    {totalCurriculumScore}/100
                   </div>
                 </div>
                 <div className="rounded-xl border border-white/10 bg-[#141A1C] p-4">
@@ -215,7 +253,7 @@ export const AssessmentCertificateModal: React.FC<AssessmentCertificateModalProp
               {/* 5-Question Assessment Outline */}
               <div className="rounded-xl border border-white/10 bg-[#141A1C] p-4">
                 <div className="mb-3 text-xs font-semibold text-[#CEC8BC]">
-                  Cakupan 5 Butir Soal Asesmen
+                  Cakupan 5 Butir Soal Asesmen (20 Poin / Soal)
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
                   {assessmentPuzzles.map((p, idx) => (
@@ -274,7 +312,7 @@ export const AssessmentCertificateModal: React.FC<AssessmentCertificateModalProp
                       (melampaui batas 70 poin
                       {qualifiedVia === 'assessment'
                         ? ' pada Asesmen'
-                        : ' rata-rata kurikulum'}
+                        : ' dari total 5 tingkat'}
                       ).
                     </span>
                   </div>
@@ -284,8 +322,8 @@ export const AssessmentCertificateModal: React.FC<AssessmentCertificateModalProp
                   <div className="flex items-center gap-2.5">
                     <Lock className="h-4 w-4 text-[#F59E0B] shrink-0" />
                     <span>
-                      Unduhan terkunci. Raih skor <strong>lebih dari 70 poin</strong> melalui
-                      Asesmen (5 soal) atau minimal 5 kosa kata dengan rata-rata &gt; 70.
+                      Unduhan terkunci. Raih skor <strong>lebih dari 70/100</strong> melalui
+                      Asesmen (5 soal) atau akumulasi 5 tingkat (20 poin/tingkat).
                     </span>
                   </div>
                   <button

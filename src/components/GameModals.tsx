@@ -518,7 +518,9 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
       : 0;
   const totalCompleted = progress.completedIds.length;
   const totalCurriculum = CURRICULUM_PUZZLES.length;
-  const { canDownloadCertificate, qualifyingScore } = computeOverallGameScore(progress);
+  const { tiers, totalCurriculumScore, canDownloadCertificate, qualifyingScore } =
+    computeOverallGameScore(progress);
+  const currentTierScore = tiers.find((t) => t.tier === tier)?.score ?? 0;
 
   return (
     <div
@@ -539,16 +541,24 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         </div>
 
         <div className="space-y-4 p-6">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-white/10 bg-[#141A1C] p-4">
-              <div className="text-xs text-[#A8A296]">Rata-rata Skor Sesi</div>
-              <div className="font-mono-tabular mt-1 text-3xl font-bold text-[#E59A2B]">
-                {avgScore}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-xl border border-white/10 bg-[#141A1C] p-3.5">
+              <div className="text-xs text-[#A8A296]">Skor Tingkat {tier}</div>
+              <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#E59A2B]">
+                {currentTierScore}
+                <span className="text-xs font-normal text-[#8E887C]">/20</span>
               </div>
             </div>
-            <div className="rounded-xl border border-white/10 bg-[#141A1C] p-4">
-              <div className="text-xs text-[#A8A296]">Total Kosa Kata Dikuasai</div>
-              <div className="font-mono-tabular mt-1 text-3xl font-bold text-[#10B981]">
+            <div className="rounded-xl border border-white/10 bg-[#141A1C] p-3.5">
+              <div className="text-xs text-[#A8A296]">Total 5 Tingkat</div>
+              <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#F4F1EA]">
+                {totalCurriculumScore}
+                <span className="text-xs font-normal text-[#8E887C]">/100</span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-[#141A1C] p-3.5">
+              <div className="text-xs text-[#A8A296]">Kata Dikuasai</div>
+              <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#10B981]">
                 {totalCompleted}/{totalCurriculum}
               </div>
             </div>

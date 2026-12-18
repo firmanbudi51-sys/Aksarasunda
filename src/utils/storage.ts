@@ -1,3 +1,5 @@
+import { CURRICULUM_PUZZLES } from '../data/curriculum';
+
 export type GameMode = 'latihan' | 'tantangan';
 
 export interface AxisScoreSummary {
@@ -18,9 +20,17 @@ export interface PersistedProgress {
   assessmentDate: string | null;
 }
 
+export interface TierScoreBreakdown {
+  tier: number;
+  score: number; // 0 - 20
+  maxScore: 20;
+  completedCount: number;
+  totalCount: number;
+}
+
 const STORAGE_KEY = 'rakit_aksara_sunda_v1';
 
-const DEFAULT_PROGRESS: PersistedProgress = {
+export const DEFAULT_PROGRESS: PersistedProgress = {
   studentName: '',
   completedIds: [],
   bestScores: {},
@@ -68,45 +78,60 @@ export function saveProgress(progress: PersistedProgress): void {
   }
 }
 
+export function computeTierScores(progress: PersistedProgress): {
+  tiers: TierScoreBreakdown[];
+  totalCurriculumScore: number; // 0 - 100
+} {
+  const tiers: TierScoreBreakdown[] = ([1, 2, 3, 4, 5] as const).map((tier) => {
+    const tierPuzzles = CURRICULUM_PUZZLES.filter((p) => p.tier === tier);
+    const totalCount = tierPuzzles.length || 4;
+    const pointsPerWord = 20 / totalCount; // 5 points per word across 4 words = 20 max per tier
+    const rawSum = tierPuzzles.reduce((sum, p) => {
+      const bestPct = progress.bestScores[p.id] ?? 0; // 0 - 100
+      return sum + (bestPct / 100) * pointsPerWord;
+    }, 0);
+    const roundedScore = Math.min(20, Math.round(rawSum));
+    const completedCount = tierPuzzles.filter((p) => progress.completedIds.includes(p.id)).length;
+    return {
+      tier,
+      score: roundedScore,
+      maxScore: 20,
+      completedCount,
+      totalCount,
+    };
+  });
+
+  const totalCurriculumScore = Math.min(
+    100,
+    tiers.reduce((sum, t) => sum + t.score, 0)
+  );
+
+  return { tiers, totalCurriculumScore };
+}
+
 export function computeOverallGameScore(progress: PersistedProgress): {
-  curriculumAvg: number;
-  qualifyingScore: number;
+  tiers: TierScoreBreakdown[];
+  totalCurriculumScore: number; // 0 - 100 (sum of 5 tiers x 20)
+  qualifyingScore: number; // 0 - 100
   qualifiedVia: 'assessment' | 'curriculum' | 'none';
   canDownloadCertificate: boolean;
 } {
-  const bestValues = Object.values(progress.bestScores);
-  const curriculumAvg =
-    bestValues.length > 0
-      ? Math.round(bestValues.reduce((sum, val) => sum + val, 0) / bestValues.length)
-      : 0;
-
+  const { tiers, totalCurriculumScore } = computeTierScores(progress);
   const assessScore = progress.assessmentBestScore ?? 0;
-  const hasMinCurriculum = bestValues.length >= 5 && curriculumAvg > 70;
-  const hasPassingAssessment = assessScore > 70;
 
-  if (hasPassingAssessment && assessScore >= (hasMinCurriculum ? curriculumAvg : 0)) {
-    return {
-      curriculumAvg,
-      qualifyingScore: assessScore,
-      qualifiedVia: 'assessment',
-      canDownloadCertificate: true,
-    };
+  const qualifyingScore = Math.max(totalCurriculumScore, assessScore);
+  const canDownloadCertificate = qualifyingScore > 70;
+
+  let qualifiedVia: 'assessment' | 'curriculum' | 'none' = 'none';
+  if (canDownloadCertificate) {
+    qualifiedVia = assessScore >= totalCurriculumScore && assessScore > 70 ? 'assessment' : 'curriculum';
   }
 
-  if (hasMinCurriculum) {
-    return {
-      curriculumAvg,
-      qualifyingScore: curriculumAvg,
-      qualifiedVia: 'curriculum',
-      canDownloadCertificate: true,
-    };
-  }
-
-  const bestAttempt = Math.max(assessScore, bestValues.length >= 5 ? curriculumAvg : 0);
   return {
-    curriculumAvg,
-    qualifyingScore: bestAttempt || curriculumAvg,
-    qualifiedVia: 'none',
-    canDownloadCertificate: false,
+    tiers,
+    totalCurriculumScore,
+    qualifyingScore,
+    qualifiedVia,
+    canDownloadCertificate,
   };
 }

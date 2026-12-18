@@ -38,6 +38,7 @@ import {
 } from './utils/audio';
 import { EvaluationAxisScores, EvaluationResult, evaluatePuzzleAssembly } from './utils/evaluator';
 import {
+  DEFAULT_PROGRESS,
   GameMode,
   PersistedProgress,
   computeOverallGameScore,
@@ -137,6 +138,15 @@ export default function App() {
   const handleUpdateStudentName = useCallback((studentName: string) => {
     setProgress((prev) => ({ ...prev, studentName }));
   }, []);
+
+  const handleResetAll = useCallback(() => {
+    setProgress((prev) => ({ ...DEFAULT_PROGRESS, muted: prev.muted }));
+    setSessionScores([]);
+    setSessionAxesList([]);
+    setSelectedTier(1);
+    setPuzzleIdxInSession(0);
+    playClickSound(progress.muted);
+  }, [progress.muted]);
 
   const handleStartGame = useCallback(() => {
     const tierList = CURRICULUM_PUZZLES.filter((p) => p.tier === selectedTier);
@@ -552,7 +562,9 @@ export default function App() {
 
   const liveWordPreview = useMemo(() => slots.map(composeSyllableUnicode).join(''), [slots]);
   const activeBlockForGhost = draggingBlock || selectedBlock;
-  const { qualifyingScore, canDownloadCertificate } = computeOverallGameScore(progress);
+  const { tiers, totalCurriculumScore, qualifyingScore, canDownloadCertificate } =
+    computeOverallGameScore(progress);
+  const currentTierScore = tiers.find((t) => t.tier === selectedTier)?.score ?? 0;
 
   if (gameState === 'TITLE_MENU') {
     return (
@@ -575,6 +587,7 @@ export default function App() {
             setPauseModalTab('guide');
             setPauseModalOpen(true);
           }}
+          onResetAll={handleResetAll}
         />
         <PauseGuideModal
           isOpen={pauseModalOpen}
@@ -604,10 +617,9 @@ export default function App() {
     );
   }
 
-  const sessionAverageSoFar =
-    sessionScores.length > 0
-      ? Math.round(sessionScores.reduce((a, b) => a + b, 0) / sessionScores.length)
-      : 0;
+  const assessmentPointsSoFar = Math.round(
+    sessionScores.reduce((sum, s) => sum + (s / 100) * 20, 0)
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-[#121618] text-[#F4F1EA]">
@@ -661,18 +673,32 @@ export default function App() {
           </div>
         ) : (
           <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-[#E59A2B]">
-            <span>Mode Ujian Mandiri · Syarat Sertifikat &gt; 70</span>
+            <span>Mode Ujian Mandiri · 20 poin/soal (Total 100)</span>
           </div>
         )}
 
         {/* Right Utility Controls */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <div className="hidden md:flex items-center gap-1.5 text-xs text-[#B8B2A6]">
-            <span>{sessionType === 'assessment' ? 'Skor Sesi' : 'Skor Game'}</span>
-            <span className="font-mono-tabular font-semibold text-[#E59A2B]">
-              {sessionType === 'assessment' ? sessionAverageSoFar : qualifyingScore}
-            </span>
-          </div>
+          {sessionType === 'assessment' ? (
+            <div className="hidden md:flex items-center gap-1.5 text-xs text-[#B8B2A6]">
+              <span>Poin Asesmen</span>
+              <span className="font-mono-tabular font-semibold text-[#E59A2B]">
+                {assessmentPointsSoFar}/100
+              </span>
+            </div>
+          ) : (
+            <div className="hidden md:flex items-center gap-2 text-xs text-[#B8B2A6]">
+              <span>
+                T{selectedTier}:{' '}
+                <strong className="font-mono-tabular text-[#F4F1EA]">{currentTierScore}/20</strong>
+              </span>
+              <span className="text-[#6B655B]" aria-hidden="true">·</span>
+              <span>
+                Total:{' '}
+                <strong className="font-mono-tabular text-[#E59A2B]">{totalCurriculumScore}/100</strong>
+              </span>
+            </div>
+          )}
 
           <button
             type="button"
